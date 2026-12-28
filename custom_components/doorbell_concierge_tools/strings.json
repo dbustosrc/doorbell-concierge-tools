@@ -13,14 +13,54 @@
           "apollo_online": "Apollo availability",
           "ble_presence": "Anonymous BLE activity",
           "radar_moving": "Auxiliary moving radar target",
-          "radar_still": "Auxiliary stationary radar target"
+          "radar_still": "Auxiliary stationary radar target",
+          "face_evidence": "Enriched Frigate face evidence",
+          "spatial_target": "Garage spatial tracked target",
+          "person_count": "Garage person count (including stationary)",
+          "detection_health": "Frigate detection health",
+          "radar_distance": "Radar distance with valid target",
+          "visitor_button": "Doorbell visitor button",
+          "access_activity": "Confirmed entrance access activity",
+          "entrance_camera": "Entrance scene camera",
+          "person_image": "Latest Frigate person image",
+          "vision_task": "Existing vision AI Task",
+          "identity_profiles": "Declared-person profiles and fixed evidence sources"
+        }
+      },
+      "reconfigure": {
+        "title": "Doorbell Concierge Tools",
+        "description": "Choose fixed context sources and declared-person profiles. These signals never grant access or private-data permissions.",
+        "data": {
+          "conversation_agent": "Authorized conversation agent",
+          "todo_entity": "Message To-Do list",
+          "visit_sensor": "Entrance visit context",
+          "zone_presence": "Outdoor person presence",
+          "camera_health": "Entrance camera health",
+          "apollo_online": "Apollo availability",
+          "ble_presence": "Anonymous BLE activity",
+          "radar_moving": "Auxiliary moving radar target",
+          "radar_still": "Auxiliary stationary radar target",
+          "face_evidence": "Enriched Frigate face evidence",
+          "spatial_target": "Garage spatial tracked target",
+          "person_count": "Garage person count (including stationary)",
+          "detection_health": "Frigate detection health",
+          "radar_distance": "Radar distance with valid target",
+          "visitor_button": "Doorbell visitor button",
+          "access_activity": "Confirmed entrance access activity",
+          "entrance_camera": "Entrance scene camera",
+          "person_image": "Latest Frigate person image",
+          "vision_task": "Existing vision AI Task",
+          "identity_profiles": "Declared-person profiles and fixed evidence sources"
         }
       }
     },
     "error": {
-      "entity_unavailable": "Choose existing conversation and To-Do entities.",
-      "unsupported_list": "This list must support creating, updating and describing items."
+      "entity_unavailable": "Choose existing entities for all configured sources.",
+      "unsupported_list": "This list must support creating, updating and describing items.",
+      "invalid_profiles": "Use a list of profiles with unique aliases and existing sensor, person or device_tracker sources."
     },
-    "abort": {"single_instance_allowed": "Only one Doorbell Concierge Tools configuration is allowed."}
+    "abort": {
+      "single_instance_allowed": "Only one Doorbell Concierge Tools configuration is allowed."
+    }
   }
 }

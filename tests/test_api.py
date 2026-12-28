@@ -71,9 +71,9 @@ class ConciergeTests(unittest.IsolatedAsyncioTestCase):
     async def save(self, text="Mensaje completo"):
         return await self.invoke("save_message", {"summary":text,"sender":"Elena"})
 
-    async def test_api_exposes_only_three_tools(self):
+    async def test_api_exposes_only_five_tools(self):
         self.assertEqual([tool.name for tool in self.instance.tools], [DOMAIN+"__"+name for name in
-            ["save_message","message_status","get_entrance_context"]])
+            ["save_message","message_status","get_entrance_context","corroborate_identity","inspect_entrance_scene"]])
         self.assertTrue(all(tool.integration==DOMAIN for tool in self.instance.tools))
 
     async def test_other_agent_and_assistant_rejected_before_io(self):

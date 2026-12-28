@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Add deduplicated Frigate face, spatial event, stationary-inclusive count and detection-health evidence with explicit timestamps, normalized scores and strict current-event correlation for named greetings.
+- Add bounded declared-person corroboration from configured Presence Engine, person/phone and Bermuda sources. Preserve uncertainty, provenance and dependency groups; no signal grants private-data or access permissions.
+- Add fixed-source scene inspection through an existing native AI Task, separately from facial recognition. No camera tokens, arbitrary URLs or snapshot storage are exposed.
+- Add confirmed-access context, visitor-button intent, target-gated radar distance and supported native reconfiguration. Existing message persistence is unchanged.
+
 ## 0.1.0
 
 - Add a dedicated conversation-agent-bound AI tool set for saving and verifying visitor messages in one fixed To-Do list.

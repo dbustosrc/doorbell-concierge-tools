@@ -12,4 +12,19 @@ CONTEXT_ENTITIES = {
     "ble_presence": "binary_sensor",
     "radar_moving": "binary_sensor",
     "radar_still": "binary_sensor",
+    "face_evidence": "sensor",
+    "spatial_target": "sensor",
+    "person_count": "sensor",
+    "detection_health": "sensor",
+    "radar_distance": "sensor",
+    "visitor_button": "binary_sensor",
+    "access_activity": "event",
+    "entrance_camera": "camera",
+    "person_image": "image",
 }
+
+# Observation freshness, never a grant of authority. Stable binary states retain
+# their original timestamps; they are not falsely labelled recently detected.
+EVIDENCE_MAX_AGE = 120
+CONF_PROFILES = "identity_profiles"
+CONF_VISION = "vision_task"
