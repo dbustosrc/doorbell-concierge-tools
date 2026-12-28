@@ -132,3 +132,33 @@ class EvidenceTests(unittest.IsolatedAsyncioTestCase):
                 await self.invoke("inspect_entrance_scene")
         self.assertIn("Original vision failure with complete details","\n".join(logs.output))
         self.assertIn("Traceback","\n".join(logs.output))
+
+    async def test_current_face_verifies_recognition_but_never_authorizes_messages(self):
+        self.valid_face();self.log.content[-1].content="Soy Elena"
+        data=(await self.invoke("corroborate_identity",{"declared_name":"Elena"})).data
+        self.assertTrue(data["identity_verified"]);self.assertEqual(data["identity_status"],"recognized")
+        self.assertFalse(data["private_information_authorized"])
+        self.assertEqual(data["recognized_name"],"Elena")
+
+    async def test_recognition_works_for_known_face_without_resident_profile(self):
+        self.valid_face();self.api.profiles=[];self.log.content[-1].content="Soy Elena"
+        self.assertTrue((await self.invoke("corroborate_identity",{"declared_name":"Elena"})).data["identity_verified"])
+
+    async def test_wrong_claim_and_stale_face_do_not_verify_identity(self):
+        self.valid_face();self.log.content[-1].content="Soy Taylor"
+        data=(await self.invoke("corroborate_identity",{"declared_name":"Taylor"})).data
+        self.assertFalse(data["identity_verified"]);self.assertEqual(data["identity_status"],"conflicting")
+        self.hass.states.async_set("sensor.face","Elena",{"detected_at":(self.now-timedelta(days=1)).isoformat(),
+            "detection_id":"event-1","confidence":99,"recognition_threshold":.9})
+        self.log.content.append(SimpleNamespace(role="user",content="Soy Elena"))
+        self.assertFalse((await self.invoke("corroborate_identity",{"declared_name":"Elena"})).data["identity_verified"])
+
+    async def test_fresh_auxiliary_home_and_entrance_ble_are_corroboration_only(self):
+        self.log.content[-1].content="Soy Elena"
+        self.hass.states.async_set("sensor.record","home",{"is_home":True,
+            "last_confirmed_at":self.now.isoformat(),"is_virtual_hold":False})
+        self.hass.states.async_set("sensor.area","Garage")
+        self.hass.states.async_set("sensor.last_seen",self.now.isoformat())
+        result=(await self.invoke("corroborate_identity",{"declared_name":"Elena"})).data
+        self.assertEqual(result["identity_status"],"corroborated")
+        self.assertFalse(result["identity_verified"]);self.assertFalse(result["private_information_authorized"])

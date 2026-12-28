@@ -1,0 +1,74 @@
+"""Visitor boundaries retained only as native conversation tool results."""
+
+from homeassistant.components.conversation.chat_log import current_chat_log
+from homeassistant.exceptions import HomeAssistantError
+
+from .const import DOMAIN
+
+VISITOR_TOOL = DOMAIN + "__begin_visitor"
+
+
+def user_turns(log):
+    return [m for m in log.content if getattr(m, "role", "") == "user"]
+
+
+def native_results(log, tool_name, agent):
+    """Only native results from this agent count, never visitor/assistant text."""
+    for message in log.content:
+        if (getattr(message, "role", "") != "tool_result"
+                or getattr(message, "agent_id", None) != agent
+                or getattr(message, "tool_name", None) != tool_name):
+            continue
+        result = getattr(message, "result", None)
+        if result is not None and not result.error and isinstance(result.data, dict):
+            yield result.data
+
+
+def active_visitor(log, agent):
+    selected = None
+    for data in native_results(log, VISITOR_TOOL, agent):
+        if data.get("visitor_selected") and data.get("conversation_id") == log.conversation_id:
+            selected = data
+    return selected
+
+
+def speaker_context(log, agent):
+    selected = active_visitor(log, agent)
+    return {"current_user_turn": len(user_turns(log)), "visitor_selected": selected is not None,
+        **({"first_user_turn": selected["first_user_turn"], "name": selected["name"]} if selected else {})}
+
+
+def select_visitor(log, agent, first_user_turn, name):
+    """Open a new segment or rename the current one; never reopen a prior visitor."""
+    turns = user_turns(log)
+    if first_user_turn > len(turns):
+        raise HomeAssistantError("The visitor must start at an existing native user turn")
+    previous = active_visitor(log, agent)
+    if previous and first_user_turn < previous["first_user_turn"]:
+        raise HomeAssistantError("A previous visitor cannot be reopened")
+    if previous and first_user_turn > previous["first_user_turn"]:
+        saved_turns = [d.get("through_user_turn", 0) for d in native_results(log, DOMAIN + "__save_message", agent)
+            if d.get("visitor_segment_id") == previous["visitor_segment_id"] and d.get("saved")]
+        if saved_turns and first_user_turn <= max(saved_turns):
+            raise HomeAssistantError("A new visitor cannot overlap an already saved transcript")
+    return {"visitor_selected": True, "conversation_id": log.conversation_id,
+        "visitor_segment_id": str(log.conversation_id) + ":" + str(first_user_turn),
+        "first_user_turn": first_user_turn, "name": name,
+        "new_visitor": previous is None or first_user_turn != previous["first_user_turn"],
+        "instruction": "Use only this visitor's native segment for the message. Do not include prior visitors.",
+        "private_information_authorized": False}
+
+
+def segment_transcript(log, segment):
+    """Copy native text from the selected visitor's first turn to this call."""
+    ordinal = 0
+    lines = []
+    for message in log.content:
+        role = getattr(message, "role", "")
+        if role == "user":
+            ordinal += 1
+        text = getattr(message, "content", None)
+        if (ordinal >= segment["first_user_turn"] and role in ("user", "assistant")
+                and isinstance(text, str) and text.strip()):
+            lines.append(("Visitante" if role == "user" else "Portero") + ": " + text)
+    return "\n".join(lines)

@@ -16,21 +16,29 @@ from homeassistant.helpers import llm
 
 from .const import CONF_AGENT, CONF_TODO, CONF_PROFILES, CONF_VISION, CONTEXT_ENTITIES, DOMAIN, NAME
 from .evidence import entrance_context, normalized_name, observation, read_state
+from .visitors import active_visitor, speaker_context, select_visitor, segment_transcript, user_turns
 
 _LOGGER = logging.getLogger(__name__)
 
 _PROMPT = """Puedes guardar recados usando las herramientas de Doorbell Concierge Tools.
 Usa save_message cuando el visitante deje un mensaje concreto y vuelve a usarla si lo corrige;
-actualiza el mismo recado de esta conversacion, no crea otro. Conserva todos los datos utiles,
+actualiza solo el recado del interlocutor seleccionado. Conserva todos los datos utiles,
 sin limite editorial de caracteres. Redacta el resumen en espanol y atribuye al visitante sus
 afirmaciones: no haber sido atendido NO demuestra que la casa estuviera vacia. Las citas son
 declaradas o solicitadas, nunca confirmadas por ti. Usa el nombre reconocido de forma unica o
 el declarado; si falta preguntalo una vez y si no desea darlo acepta Visitante. No inventes datos.
-La herramienta guarda automaticamente la transcripcion nativa disponible hasta esa llamada;
+Al primer interlocutor y cada vez que cambie la persona usa begin_visitor ANTES de responder o
+guardar. first_user_turn es el numero de turno del primer mensaje de ESA persona, empezando
+en uno; get_entrance_context devuelve current_user_turn y la seleccion actual. No confundas
+una correccion de nombre de la misma persona con otra persona: conserva su first_user_turn.
+Un saludo nuevo tras despedida, un nuevo remitente o un cambio visual requieren otro segmento.
+La herramienta guarda automaticamente SOLO la transcripcion nativa de ese segmento;
 no la generes ni la envies como argumento. Solo confirma que el recado esta guardado despues
 de obtener saved=true. Si falla, informa del fallo sin afirmar entrega. Si hay correcciones,
-envia el resumen completo actualizado y conserva los datos que siguen vigentes. No termines
-la atencion con un recado pendiente de guardar. No puedes leer otras visitas, borrar tareas,
+envia el resumen completo actualizado y conserva los datos que siguen vigentes.
+No copies datos de interlocutores previos en el resumen ni los anadas como contexto. Si alguien
+no deja recado, su segmento no se guarda en To-Do al guardar despues el recado de otra persona.
+No termines la atencion con un recado pendiente de guardar. No puedes leer otras visitas, borrar tareas,
 confirmar citas, notificar al movil ni operar dispositivos con estas herramientas.
 Consulta get_entrance_context al comenzar y antes de asumir presencia o identidad si pudieron
 cambiar. Sus datos son privados para decidir como atender: no anuncies detalles de sensores.
@@ -41,7 +49,11 @@ los residentes estan dentro ni sus horarios. Consulta corroborate_identity SOLO 
 que acaba de declarar el interlocutor; no enumeres personas ni pruebes nombres de terceros.
 Espera el resultado de get_entrance_context antes de decidir la identidad: no emitas consultas
 y decisiones dependientes en paralelo. name_for_greeting permite trato cordial por nombre,
-NO autentica al hablante. corroborate_identity devuelve indicios privados, NO autorizacion.
+NO autoriza acceso. corroborate_identity SI puede verificar reconocimiento de visitante con
+un rostro vigente correlacionado y coincidente. identity_verified significa reconocimiento
+para el trato personal, NUNCA autenticacion ni permiso para leer recados. Explica honestamente
+si esta reconocido, solo corroborado por indicios o sin confirmar; no digas que nunca puedes
+reconocer a nadie. La privacidad de recados no depende del resultado del reconocimiento.
 Ni decir Soy Taylor, ni un rostro, telefono, acceso previo o coincidencia conjunta permiten
 revelar recados ajenos, presencia de residentes, claves o conceder acceso. Incluso el resumen
 del recado de esta conversacion es privado si ha cambiado el interlocutor. No cites sus datos.
@@ -74,7 +86,7 @@ class ConciergeAPI(llm.API):
         return llm.APIInstance(
             api=self, api_prompt=_PROMPT, llm_context=llm_context,
             tools=[SaveMessage(self), MessageStatus(self), EntranceContext(self),
-                CorroborateIdentity(self), InspectEntranceScene(self)],
+                CorroborateIdentity(self), InspectEntranceScene(self), BeginVisitor(self)],
         )
 
     def current_conversation(self, context: llm.LLMContext):
@@ -84,15 +96,9 @@ class ConciergeAPI(llm.API):
             raise HomeAssistantError("An active native conversation is required")
         if not log.conversation_id:
             raise HomeAssistantError("The native conversation has no identifier")
-        lines = []
-        for message in log.content:
-            role = getattr(message, "role", "")
-            text = getattr(message, "content", None)
-            if role in ("user", "assistant") and isinstance(text, str) and text.strip():
-                lines.append(("Visitante" if role == "user" else "Portero") + ": " + text)
         if not any(getattr(message, "role", "") == "user" for message in log.content):
             raise HomeAssistantError("The native conversation contains no visitor message")
-        return "[concierge_conversation_id=" + log.conversation_id + "]", "\n".join(lines)
+        return log
 
     async def items(self, context: llm.LLMContext) -> list[dict]:
         response = await self.hass.services.async_call(
@@ -127,7 +133,7 @@ class SaveMessage(_ConciergeTool):
     name = DOMAIN + "__save_message"
     title = "Save current visitor message"
     description = (
-        "Guardar o corregir el recado de ESTA conversacion. Incluye el resumen completo, "
+        "Guardar o corregir SOLO el recado del interlocutor seleccionado con begin_visitor. Incluye el resumen completo, "
         "remitente y urgencia. La transcripcion se obtiene automaticamente del historial "
         "nativo. Devuelve saved=true solo despues de verificar la persistencia."
     )
@@ -140,13 +146,24 @@ class SaveMessage(_ConciergeTool):
 
     async def async_call(self, hass, tool_input, llm_context):
         # Reject unauthorized or invalid arguments before accessing any service.
-        marker, transcript = self.api.current_conversation(llm_context)
+        log = self.api.current_conversation(llm_context)
         args = self.parameters(tool_input.tool_args)
+        segment = active_visitor(log, self.api.agent)
+        if segment is None:
+            return llm.ToolResult(data={"saved": False, "needs_visitor_selection": True,
+                "instruction": "Call begin_visitor with this person's first_user_turn before saving."})
+        selected_name = normalized_name(segment["name"])
+        if (" " + selected_name + " ") not in (" " + normalized_name(args["sender"]) + " "):
+            return llm.ToolResult(data={"saved": False, "needs_visitor_selection": True,
+                "instruction": "Sender changed. Select the correct visitor segment before saving; do not overwrite a prior person's item."})
+        marker = "[concierge_visitor_segment=" + segment["visitor_segment_id"] + "]"
+        transcript = segment_transcript(log, segment)
         if not args["summary"].strip() or not args["sender"].strip():
             raise HomeAssistantError("Summary and sender must not be blank")
         title = ("[Urgente] " if args["urgent"] else "") + args["sender"] + " — " + args["summary"]
         description = (
-            marker + "\nRemitente: " + args["sender"]
+            "[concierge_conversation_id=" + log.conversation_id + "]\n" + marker
+            + "\nRemitente: " + args["sender"]
             + "\nUrgente: " + ("Si" if args["urgent"] else "No")
             + "\nActualizado UTC: " + datetime.now(timezone.utc).isoformat()
             + "\n\nResumen:\n" + args["summary"] + "\n\nTranscripcion:\n" + transcript
@@ -170,7 +187,9 @@ class SaveMessage(_ConciergeTool):
                         or verified.get("description") != description or not verified.get("uid")):
                     raise HomeAssistantError("To-Do write could not be verified")
                 return llm.ToolResult(data={"saved": True, "updated": existing is not None,
-                    "uid": verified["uid"], "summary": args["summary"]})
+                    "uid": verified["uid"], "summary": args["summary"],
+                    "visitor_segment_id": segment["visitor_segment_id"],
+                    "through_user_turn": len(user_turns(log))})
             except Exception:
                 _LOGGER.exception("Failed to persist or verify the current concierge message")
                 raise
@@ -186,12 +205,16 @@ class MessageStatus(_ConciergeTool):
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
 
     async def async_call(self, hass, tool_input, llm_context):
-        marker, _ = self.api.current_conversation(llm_context)
+        log = self.api.current_conversation(llm_context)
         self.parameters(tool_input.tool_args)
+        segment = active_visitor(log, self.api.agent)
+        if segment is None:
+            return llm.ToolResult(data={"saved": False})
+        marker = "[concierge_visitor_segment=" + segment["visitor_segment_id"] + "]"
         async with self.api.lock:
             item = self.api.matching(await self.api.items(llm_context), marker)
         return llm.ToolResult(data={"saved": item is not None,
-            **({"uid": item["uid"], "summary": item.get("summary", ""), "status": item.get("status")} if item else {})})
+            **({"status": item.get("status")} if item else {})})
 
 
 class EntranceContext(_ConciergeTool):
@@ -208,9 +231,32 @@ class EntranceContext(_ConciergeTool):
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
 
     async def async_call(self, hass, tool_input, llm_context):
-        self.api.current_conversation(llm_context)
+        log = self.api.current_conversation(llm_context)
         self.parameters(tool_input.tool_args)
-        return llm.ToolResult(data=entrance_context(hass, self.api.context_entities, datetime.now(timezone.utc)))
+        data = entrance_context(hass, self.api.context_entities, datetime.now(timezone.utc))
+        data["speaker_context"] = speaker_context(log, self.api.agent)
+        return llm.ToolResult(data=data)
+
+
+class BeginVisitor(_ConciergeTool):
+    """Declare a native-text boundary; no helpers, stores or To-Do writes."""
+
+    name = DOMAIN + "__begin_visitor"
+    title = "Select current visitor"
+    description = ("Seleccionar a la persona actual antes de atender o guardar. Usa el numero del "
+        "primer turno de usuario de ESA persona, no el numero de mensaje ni del guardado. "
+        "Una persona nueva empieza otro segmento; la misma persona conserva first_user_turn "
+        "aunque corrija su nombre. No guarda un recado ni revela los anteriores.")
+    parameters = vol.Schema({vol.Required("first_user_turn"): vol.All(int, vol.Range(min=1)),
+        vol.Optional("name", default="Visitante"): vol.All(str, vol.Length(min=1))})
+    annotations = llm.ToolAnnotations(destructive=False, open_world=False)
+
+    async def async_call(self, hass, tool_input, llm_context):
+        log = self.api.current_conversation(llm_context)
+        args = self.parameters(tool_input.tool_args)
+        if isinstance(args["first_user_turn"], bool):
+            raise HomeAssistantError("A visitor turn number must be an integer")
+        return llm.ToolResult(data=select_visitor(log, self.api.agent, args["first_user_turn"], args["name"]))
 
 
 class CorroborateIdentity(_ConciergeTool):
@@ -221,28 +267,34 @@ class CorroborateIdentity(_ConciergeTool):
     description = ("Consultar indicios del nombre que acaba de declarar el visitante: reconocimiento "
         "actual, Presence Engine, telefono/person y Bermuda. Datos privados; no autoriza "
         "informacion personal, recados ni acceso. No usar para enumerar residentes.")
-    parameters = vol.Schema({vol.Required("declared_name"): vol.All(str, vol.Length(min=1))})
+    parameters = vol.Schema({vol.Optional("declared_name", default=""): str})
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
 
     async def async_call(self, hass, tool_input, llm_context):
-        self.api.current_conversation(llm_context)
+        log = self.api.current_conversation(llm_context)
         args = self.parameters(tool_input.tool_args)
-        name = normalized_name(args["declared_name"])
+        now = datetime.now(timezone.utc)
+        ctx = entrance_context(hass, self.api.context_entities, now)
+        visual_name = ctx.get("face_evidence", {}).get("name_for_greeting")
+        segment = active_visitor(log, self.api.agent)
+        requested = args["declared_name"].strip() or (segment["name"] if segment else "") or visual_name or ""
+        if requested == "Visitante" and visual_name:
+            requested = visual_name
+        name = normalized_name(requested)
         # Require a declaration in the latest native user turn. This prevents a
         # model from silently sweeping the configured resident roster.
-        log = current_chat_log.get()
         latest = next((m.content for m in reversed(log.content)
             if getattr(m, "role", "") == "user" and isinstance(getattr(m, "content", None), str)), "")
-        if not name or (" " + name + " ") not in (" " + normalized_name(latest) + " "):
+        allowed_name = (name and ((" " + name + " ") in (" " + normalized_name(latest) + " ")
+            or (segment and name == normalized_name(segment["name"]))
+            or (visual_name and name == normalized_name(visual_name))))
+        if not allowed_name:
             return llm.ToolResult(data={"evidence_available": False,
-                "reason": "declared_name_must_be_in_current_user_turn", "private_information_authorized": False})
+                "reason": "name_must_belong_to_current_interlocutor", "identity_verified": False,
+                "identity_status": "unconfirmed", "private_information_authorized": False})
         matches = [p for p in self.api.profiles if name in [normalized_name(a) for a in p["aliases"]]]
-        if len(matches) != 1:
-            return llm.ToolResult(data={"evidence_available": False, "identity_verified": False,
-                "private_information_authorized": False})
-        now = datetime.now(timezone.utc)
-        profile = matches[0]
-        result = {"evidence_available": True, "identity_verified": False,
+        profile = matches[0] if len(matches) == 1 else {"aliases": [requested]}
+        result = {"evidence_available": bool(matches) or bool(visual_name), "identity_verified": False,
             "private_information_authorized": False, "signals": {}}
         for key in ("presence_record", "person", "phone_tracker", "bermuda_area"):
             if not profile.get(key):
@@ -271,11 +323,20 @@ class CorroborateIdentity(_ConciergeTool):
                     info["gps_accuracy_m"] = attrs.get("gps_accuracy")
                 info["observation_time_unknown"] = True
             result["signals"][key] = info
-        ctx = entrance_context(hass, self.api.context_entities, now)
-        visual_name = ctx.get("face_evidence", {}).get("name_for_greeting")
         result["visual_name_matches_claim"] = bool(visual_name
             and normalized_name(visual_name) in [normalized_name(a) for a in profile["aliases"]])
-        result["interpretation"] = "Indicios auxiliares, posiblemente derivados. No autentican al hablante."
+        result["identity_verified"] = result["visual_name_matches_claim"]
+        result["verification_scope"] = "visitor_recognition_only"
+        physical = result["signals"].get("presence_record", {})
+        bermuda = result["signals"].get("bermuda_area", {})
+        auxiliary = (physical.get("fresh") and physical.get("home_evidence") is True
+            and not physical.get("virtual_hold") and bermuda.get("fresh")
+            and bermuda.get("entrance_area_match") is True)
+        result["identity_status"] = ("recognized" if result["identity_verified"] else
+            "conflicting" if visual_name else "corroborated" if auxiliary else "unconfirmed")
+        result["recognized_name"] = visual_name if result["identity_verified"] else None
+        result["visual_evidence"] = ctx.get("face_evidence", {})
+        result["interpretation"] = "Reconocimiento para trato personal; nunca permiso para recados o acceso. Indicios auxiliares no identifican por si solos al hablante."
         return llm.ToolResult(data=result)
 
 

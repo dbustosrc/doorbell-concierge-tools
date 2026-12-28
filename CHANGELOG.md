@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Recognize a visitor when current, unique, event-correlated facial evidence matches their name, including known faces without a resident profile. Report auxiliary corroboration, uncertainty and conflicts separately. Recognition never authorizes message disclosure or access.
+- Add native-conversation visitor segmentation. Each selected visitor owns a separate To-Do item and only their native transcript segment; name corrections retain the item while a new visitor starts a new one.
+- Reject reopening prior visitors and overlapping saved segments. Message status returns persistence only, never stored message contents. No scripts, helpers or additional persistence stores are created.
+
 ## 0.2.0
 
 - Add deduplicated Frigate face, spatial event, stationary-inclusive count and detection-health evidence with explicit timestamps, normalized scores and strict current-event correlation for named greetings.

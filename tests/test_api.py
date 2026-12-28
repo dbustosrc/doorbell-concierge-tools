@@ -66,14 +66,20 @@ class ConciergeTests(unittest.IsolatedAsyncioTestCase):
         self.temp.cleanup()
 
     async def invoke(self, suffix, args=None):
-        return await self.instance.async_call_tool(llm.ToolInput(tool_name=DOMAIN+"__"+suffix, tool_args=args or {}))
+        name=DOMAIN+"__"+suffix
+        result=await self.instance.async_call_tool(llm.ToolInput(tool_name=name, tool_args=args or {}))
+        self.log.content.append(SimpleNamespace(role="tool_result",agent_id=self.api.agent,tool_name=name,result=result))
+        return result
 
     async def save(self, text="Mensaje completo"):
+        from custom_components.doorbell_concierge_tools.visitors import active_visitor
+        if not active_visitor(self.log,self.api.agent):
+            await self.invoke("begin_visitor",{"first_user_turn":1,"name":"Elena"})
         return await self.invoke("save_message", {"summary":text,"sender":"Elena"})
 
-    async def test_api_exposes_only_five_tools(self):
+    async def test_api_exposes_only_six_tools(self):
         self.assertEqual([tool.name for tool in self.instance.tools], [DOMAIN+"__"+name for name in
-            ["save_message","message_status","get_entrance_context","corroborate_identity","inspect_entrance_scene"]])
+            ["save_message","message_status","get_entrance_context","corroborate_identity","inspect_entrance_scene","begin_visitor"]])
         self.assertTrue(all(tool.integration==DOMAIN for tool in self.instance.tools))
 
     async def test_other_agent_and_assistant_rejected_before_io(self):
@@ -100,11 +106,12 @@ class ConciergeTests(unittest.IsolatedAsyncioTestCase):
     async def test_full_text_and_native_transcript_persist(self):
         text="Resumen: "+("á😀 datos útiles "*900)+"FIN"
         self.log.content.append(SimpleNamespace(role="user",content="TRANSCRIPCION "+("detalle "*1500)+"ULTIMO"))
+        last_user_text=self.log.content[-1].content
         before=dict(self.items[0]);result=await self.save(text)
         self.assertTrue(result.data["saved"])
         saved=self.items[1]
         self.assertIn(text,saved["summary"]);self.assertIn(text,saved["description"])
-        self.assertIn(self.log.content[-1].content,saved["description"])
+        self.assertIn(last_user_text,saved["description"])
         self.assertNotIn("PRIVATE SYSTEM PROMPT",saved["description"])
         self.assertEqual(self.items[0],before)
         self.assertTrue(all(data["entity_id"]=="todo.messages" for _,data in self.calls))

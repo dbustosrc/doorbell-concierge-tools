@@ -12,7 +12,7 @@ def normalized_name(value):
     """Match only configured aliases, ignoring case, accents and spacing."""
     plain = "".join(c for c in unicodedata.normalize("NFKD", value.casefold())
         if not unicodedata.combining(c))
-    return " ".join(re.sub(r"[^\w\s]", " ", plain).split())
+    return " ".join(re.sub(r"[\W_]+", " ", plain).split())
 
 
 def timestamp(value):
@@ -122,7 +122,7 @@ def entrance_context(hass, entities, now):
         and health in ("online", "ok", "healthy", "on"))
     raw_face = states.get("face_evidence")
     name = raw_face.state if raw_face and unique else None
-    if name and name.casefold() in ("unknown", "unavailable", "none", "desconocido"):
+    if name and name.casefold() in ("unknown", "unavailable", "none", "desconocido", "unrecognized", "null", "person"):
         name = None
     visit = result.get("visit_sensor", {})
     if visit.get("fresh") and (visit.get("person_count") != 1 or visit.get("group_status") != "all_known"
