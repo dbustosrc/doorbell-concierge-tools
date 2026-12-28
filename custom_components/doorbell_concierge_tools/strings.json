@@ -1,0 +1,26 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Doorbell Concierge Tools",
+        "description": "Restrict this tool set to one conversation agent and one existing To-Do list. No entity exposure, scripts or helpers are created.",
+        "data": {
+          "conversation_agent": "Authorized conversation agent",
+          "todo_entity": "Message To-Do list",
+          "visit_sensor": "Entrance visit context",
+          "zone_presence": "Outdoor person presence",
+          "camera_health": "Entrance camera health",
+          "apollo_online": "Apollo availability",
+          "ble_presence": "Anonymous BLE activity",
+          "radar_moving": "Auxiliary moving radar target",
+          "radar_still": "Auxiliary stationary radar target"
+        }
+      }
+    },
+    "error": {
+      "entity_unavailable": "Choose existing conversation and To-Do entities.",
+      "unsupported_list": "This list must support creating, updating and describing items."
+    },
+    "abort": {"single_instance_allowed": "Only one Doorbell Concierge Tools configuration is allowed."}
+  }
+}
