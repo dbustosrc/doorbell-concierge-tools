@@ -1,5 +1,19 @@
 # Doorbell Concierge Tools
 
+The first `get_entrance_context` call in native user turn 1 also selects the initial
+visitor segment. Later visitors still require `begin_visitor`; a corrected name keeps
+the original first turn. Message boundaries are native tool results, never visitor text.
+
+An optional `entrance_contact` reads a physical door contact (`open`, `closed`, or
+`unknown`) without operating it. Identity corroboration uses only configured sources;
+an unknown observation time is reported as unknown, not inferred from state updates.
+
+`inspect_entrance_scene` accepts a focused `question` and returns structured visual
+`answer` and `uncertainty` through the native AI Task service. It does not identify
+people or establish permissions. Successful message writes return a receipt without
+repeating their full summary; summaries and native transcript segments remain stored
+in the configured To-Do list without an editorial length cap.
+
 A dedicated Home Assistant AI tool set for an entrance conversation agent. It is independent of camera/audio integrations and creates no entities, scripts, helpers or microphone recordings.
 
 Select **Doorbell Concierge Tools** in the AI tools of the configured conversation agent. Other agents are rejected even if they select the API. Device control and the administrative Home Assistant tool set are not required.

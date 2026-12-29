@@ -98,6 +98,9 @@ def entrance_context(hass, entities, now):
             if info["confirmed_access"] and info["fresh"]:
                 info["person_entity_id"] = attrs.get("person_entity_id")
             info["authorizes_current_speaker"] = False
+        elif key == "entrance_contact":
+            info.update(position={"on": "open", "off": "closed"}.get(info["state"], "unknown"),
+                source_group="physical_contact", grants_access=False)
         elif key == "radar_distance":
             valid = any(result.get(k, {}).get("state") == "on" for k in ["radar_moving", "radar_still"])
             info.update(valid_target=valid, unit=attrs.get("unit_of_measurement"), source_group="apollo_radar")

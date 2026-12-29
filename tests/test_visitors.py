@@ -22,6 +22,26 @@ class VisitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.data["saved"]);self.assertTrue(result.data["needs_visitor_selection"])
         self.assertFalse(self.calls)
 
+    async def test_first_context_selects_once_and_saves_without_another_round(self):
+        self.log.content=[SimpleNamespace(role="user",content="Hola, quiero dejar un aviso")]
+        context=(await self.invoke("get_entrance_context")).data
+        self.assertTrue(context["speaker_context"]["visitor_selected"])
+        selected=active_visitor(self.log,self.api.agent)
+        self.assertEqual(selected["first_user_turn"],1)
+        result=await self.invoke("save_message",{"sender":"Visitante","summary":"Volvera mañana"})
+        self.assertTrue(result.data["saved"])
+        self.assertNotIn("summary",result.data)
+        self.user("Hola, soy otra persona")
+        self.assertNotIn("initial_visitor_selection",(await self.invoke("get_entrance_context")).data)
+        await self.invoke("begin_visitor",{"first_user_turn":2,"name":"Mateo"})
+        second=await self.invoke("save_message",{"sender":"Mateo","summary":"Otro aviso"})
+        self.assertNotEqual(result.data["uid"],second.data["uid"])
+        self.assertNotIn("Volvera",self.items[-1]["description"])
+
+    async def test_later_context_never_infers_initial_segment(self):
+        self.assertNotIn("initial_visitor_selection",(await self.invoke("get_entrance_context")).data)
+        self.assertIsNone(active_visitor(self.log,self.api.agent))
+
     async def test_anonymous_no_message_is_not_copied_to_mateo_or_police(self):
         self.log.content=[SimpleNamespace(role="user",content="Necesito una pala. No dejes recado. Adios.")]
         await self.invoke("begin_visitor",{"first_user_turn":1})

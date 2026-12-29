@@ -19,6 +19,7 @@ CONTEXT_ENTITIES = {
     "radar_distance": "sensor",
     "visitor_button": "binary_sensor",
     "access_activity": "event",
+    "entrance_contact": "binary_sensor",
     "entrance_camera": "camera",
     "person_image": "image",
 }

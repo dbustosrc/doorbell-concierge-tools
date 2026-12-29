@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Initialize the first visitor segment in the first entrance-context result, avoiding a redundant model round. Subsequent visitors and name corrections retain explicit native segment boundaries and existing persistence protections.
+- Accept a focused visual question and request native structured AI Task output. Include an optional physical entrance contact and explicitly report unknown Bluetooth observation times.
+- Reduce duplicated tool instructions and successful-save payloads. Full message summaries and native transcripts remain persisted without editorial length limits; errors retain their original details.
+
 ## 0.3.0
 
 - Recognize a visitor when current, unique, event-correlated facial evidence matches their name, including known faces without a resident profile. Report auxiliary corroboration, uncertainty and conflicts separately. Recognition never authorizes message disclosure or access.

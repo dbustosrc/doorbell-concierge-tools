@@ -26,7 +26,22 @@ def native_results(log, tool_name, agent):
 
 def active_visitor(log, agent):
     selected = None
-    for data in native_results(log, VISITOR_TOOL, agent):
+    # Preserve native message order. Only the first context call may initialize
+    # a segment; later visitors still require an explicit begin_visitor result.
+    for message in log.content:
+        if (getattr(message, "role", "") != "tool_result"
+                or getattr(message, "agent_id", None) != agent):
+            continue
+        result = getattr(message, "result", None)
+        if result is None or result.error or not isinstance(result.data, dict):
+            continue
+        tool = getattr(message, "tool_name", None)
+        if tool == VISITOR_TOOL:
+            data = result.data
+        elif tool == DOMAIN + "__get_entrance_context":
+            data = result.data.get("initial_visitor_selection", {})
+        else:
+            continue
         if data.get("visitor_selected") and data.get("conversation_id") == log.conversation_id:
             selected = data
     return selected

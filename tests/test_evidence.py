@@ -66,6 +66,42 @@ class EvidenceTests(unittest.IsolatedAsyncioTestCase):
         data=(await self.invoke("get_entrance_context")).data["radar_distance"]
         self.assertEqual(data["state"],"unknown");self.assertFalse(data["valid_target"])
 
+    async def test_physical_contact_and_unknown_bermuda_time_are_not_invented(self):
+        self.api.context_entities["entrance_contact"]="binary_sensor.contact"
+        for value,position in [("on","open"),("off","closed"),("unavailable","unknown")]:
+            self.hass.states.async_set("binary_sensor.contact",value)
+            contact=(await self.invoke("get_entrance_context")).data["entrance_contact"]
+            self.assertEqual(contact["position"],position)
+            self.assertFalse(contact["grants_access"])
+        next(m for m in reversed(self.log.content) if m.role=="user").content="Soy Elena"
+        self.hass.states.async_set("sensor.area","Garage")
+        self.hass.states.async_set("sensor.last_seen","Office")
+        evidence=(await self.invoke("corroborate_identity",{"declared_name":"Elena"})).data["signals"]["bermuda_area"]
+        self.assertTrue(evidence["observation_time_unknown"])
+        self.assertFalse(evidence["fresh"])
+
+    async def test_vision_passes_question_and_native_structure_without_text_caps(self):
+        self.api.vision_task="ai_task.vision"
+        self.hass.states.async_set("camera.entry","idle")
+        calls=[]
+        async def vision(call):
+            calls.append(call.data)
+            return {"data":{"answer":"La puerta no es visible.","uncertainty":"Fuera de cuadro."}}
+        from homeassistant.core import SupportsResponse
+        self.hass.services.async_register("ai_task","generate_data",vision,supports_response=SupportsResponse.ONLY)
+        question="¿Es visible la puerta principal? "+"detalle "*100
+        data=(await self.invoke("inspect_entrance_scene",{"question":question})).data
+        self.assertIn(question,calls[0]["instructions"])
+        self.assertEqual(set(calls[0]["structure"]),{"answer","uncertainty"})
+        # Exercise the installed native service's field conversion and output
+        # validator, rather than trusting only our mocked AI Task handler.
+        from homeassistant.components.ai_task.services import STRUCTURE_FIELD_SCHEMA, _validate_structure_fields
+        fields={key:STRUCTURE_FIELD_SCHEMA(value) for key,value in calls[0]["structure"].items()}
+        validator=_validate_structure_fields(fields)
+        self.assertEqual(validator(data["description"]),data["description"])
+        self.assertEqual(data["description"]["answer"],"La puerta no es visible.")
+        self.assertFalse(data["identity_verified"])
+
     async def test_access_issued_is_not_confirmed_and_expired_person_is_not_exposed(self):
         for kind in ["issued","delivery_confirmed","passkey_unlock_unconfirmed"]:
             self.hass.states.async_set("event.access",self.now.isoformat(),{"event_type":kind,
@@ -99,7 +135,7 @@ class EvidenceTests(unittest.IsolatedAsyncioTestCase):
         self.hass.states.async_set("camera.entry","idle",{"access_token":"SECRET"})
         calls=[]
         async def generate(call):
-            calls.append(dict(call.data));return {"data":"Una persona junto a un paquete."}
+            calls.append(dict(call.data));return {"data":{"answer":"Una persona junto a un paquete.","uncertainty":""}}
         from homeassistant.core import SupportsResponse
         self.hass.services.async_register("ai_task","generate_data",generate,supports_response=SupportsResponse.ONLY)
         data=(await self.invoke("inspect_entrance_scene")).data
