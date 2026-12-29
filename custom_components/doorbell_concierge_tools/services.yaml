@@ -1,0 +1,6 @@
+finalize_turn:
+  fields:
+    conversation_id:
+      required: true
+      selector:
+        text:

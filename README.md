@@ -1,5 +1,17 @@
 # Doorbell Concierge Tools
 
+`request_conversation_end` explicitly requests closing the current visitor turn. It
+does not stop audio: the caller waits for the native response to finish and then
+uses the admin-only `doorbell_concierge_tools.finalize_turn` action. That action
+returns closing status and updates only transcript sections of already saved
+messages. It does not create tasks, regenerate summaries or disclose contents.
+Owner-edited and completed items are preserved. References to native chat logs
+are weak, so the native context lifetime is not extended.
+
+Recognition results distinguish `current_face_verified` from initial recognition
+with `tracking_continuity_supported`. The latter retains the original timestamp
+and never grants authentication, message disclosure or access permissions.
+
 The first `get_entrance_context` call in native user turn 1 also selects the initial
 visitor segment. Later visitors still require `begin_visitor`; a corrected name keeps
 the original first turn. Message boundaries are native tool results, never visitor text.

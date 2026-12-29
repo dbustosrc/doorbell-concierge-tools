@@ -1,4 +1,16 @@
 {
+  "services": {
+    "finalize_turn": {
+      "name": "Finalize native conversation turn",
+      "description": "Admin-only synchronization of already saved transcript segments after the native turn completes. Returns explicit closing status without disclosing message contents.",
+      "fields": {
+        "conversation_id": {
+          "name": "Native conversation ID",
+          "description": "An existing conversation observed by the configured concierge tools. Does not create or extend a native chat."
+        }
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {

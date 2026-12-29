@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import voluptuous as vol
 
@@ -198,3 +199,33 @@ class EvidenceTests(unittest.IsolatedAsyncioTestCase):
         result=(await self.invoke("corroborate_identity",{"declared_name":"Elena"})).data
         self.assertEqual(result["identity_status"],"corroborated")
         self.assertFalse(result["identity_verified"]);self.assertFalse(result["private_information_authorized"])
+
+    async def test_initial_recognition_with_same_track_never_renews_face_timestamp(self):
+        self.valid_face()
+        self.hass.states.async_set("sensor.entrance","attending",{
+            "expires_at":self.now.timestamp()+60,"person_count":1,
+            "group_status":"all_known","known_names":["Elena"]})
+        await self.invoke("begin_visitor",{"first_user_turn":1,"name":"Elena"})
+        late=self.now+timedelta(minutes=5)
+        self.hass.states.async_set("sensor.spatial","person",{"active":True,"event_id":"event-1",
+            "label":"person","zones":["garage"],"last_seen":late.isoformat()})
+        self.hass.states.async_set("sensor.entrance","attending",{
+            "expires_at":late.timestamp()+60,"person_count":1,
+            "group_status":"all_known","known_names":["Elena"]})
+        with patch("custom_components.doorbell_concierge_tools.api.datetime",wraps=datetime) as clock:
+            clock.now.return_value=late
+            data=(await self.invoke("corroborate_identity",{"declared_name":"Elena"})).data
+        self.assertEqual(data['identity_status'],'recognized_initial')
+        self.assertTrue(data['tracking_continuity_supported'])
+        self.assertFalse(data['current_face_verified'])
+        self.assertFalse(data['identity_verified'])
+        self.assertFalse(data['private_information_authorized'])
+        self.assertEqual(data['initial_recognition']['observed_at_utc'],self.now.isoformat())
+        self.assertEqual(data['visual_evidence']['age_seconds'],300)
+        self.hass.states.async_set("sensor.spatial","person",{"active":True,"event_id":"different",
+            "label":"person","zones":["garage"],"last_seen":late.isoformat()})
+        with patch("custom_components.doorbell_concierge_tools.api.datetime",wraps=datetime) as clock:
+            clock.now.return_value=late
+            changed=(await self.invoke("corroborate_identity",{"declared_name":"Elena"})).data
+        self.assertFalse(changed['tracking_continuity_supported'])
+        self.assertNotEqual(changed['identity_status'],'recognized_initial')

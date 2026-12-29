@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Add explicit conversation-end requests scoped to the current native visitor turn, independent of reply punctuation and without controlling audio.
+- Add an admin-only turn finalizer that completes existing native transcript segments, including assistant confirmations and final replies, without creating messages or rewriting summaries. Preserve completed items, owner edits and visitor boundaries; verify writes and keep original exceptions.
+- Separate initial facial recognition, a current visual match and supported continuity of the same tracked visitor. Never renew observation timestamps or grant private-data permissions.
+- Keep only weak references to native chat logs, respecting their existing lifetime without a new store or artificial text limits.
+
 ## 0.4.0
 
 - Initialize the first visitor segment in the first entrance-context result, avoiding a redundant model round. Subsequent visitors and name corrections retain explicit native segment boundaries and existing persistence protections.

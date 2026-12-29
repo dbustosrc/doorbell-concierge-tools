@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from homeassistant import loader
-from homeassistant.components.conversation.chat_log import current_chat_log
+from homeassistant.components.conversation.chat_log import ChatLog, current_chat_log
 from homeassistant.core import HomeAssistant, CoreState, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
@@ -31,12 +31,13 @@ class ConciergeTests(unittest.IsolatedAsyncioTestCase):
         self.api = ConciergeAPI(self.hass, self.entry)
         self.context = llm.LLMContext(platform="llama_cpp", context=None, language="es",
             assistant="conversation", device_id=None, agent_id="conversation.concierge")
-        self.log = SimpleNamespace(hass=self.hass, conversation_id="native-current", turn_active=True, content=[
+        self.log = ChatLog(hass=self.hass, conversation_id="native-current", content=[
             SimpleNamespace(role="system",content="PRIVATE SYSTEM PROMPT"),
             SimpleNamespace(role="user",content="Soy Elena; deja este mensaje completo."),
             SimpleNamespace(role="assistant",content="¿Que deseas dejar?"),
             SimpleNamespace(role="user",content="Volvere mañana para entregar el libro."),
         ])
+        self.log.turn_active = True
         self.token = current_chat_log.set(self.log)
         self.items = [{"uid":"unrelated","summary":"PRIVATE OTHER VISIT", "description":"OTHER SECRET", "status":"needs_action"}]
         self.calls = []
@@ -54,7 +55,9 @@ class ConciergeTests(unittest.IsolatedAsyncioTestCase):
         async def update(call):
             self.calls.append(("update",dict(call.data)))
             item=next(item for item in self.items if item["uid"]==call.data["item"])
-            item.update(summary=call.data["rename"],description=call.data["description"])
+            if not self.drop_write:
+                item.update(description=call.data["description"])
+                if "rename" in call.data:item["summary"]=call.data["rename"]
         self.hass.services.async_register("todo","get_items",get,supports_response=SupportsResponse.ONLY)
         self.hass.services.async_register("todo","add_item",add)
         self.hass.services.async_register("todo","update_item",update)
@@ -77,9 +80,9 @@ class ConciergeTests(unittest.IsolatedAsyncioTestCase):
             await self.invoke("begin_visitor",{"first_user_turn":1,"name":"Elena"})
         return await self.invoke("save_message", {"summary":text,"sender":"Elena"})
 
-    async def test_api_exposes_only_six_tools(self):
+    async def test_api_exposes_only_seven_restricted_tools(self):
         self.assertEqual([tool.name for tool in self.instance.tools], [DOMAIN+"__"+name for name in
-            ["save_message","message_status","get_entrance_context","corroborate_identity","inspect_entrance_scene","begin_visitor"]])
+            ["save_message","message_status","get_entrance_context","corroborate_identity","inspect_entrance_scene","begin_visitor","request_conversation_end"]])
         self.assertTrue(all(tool.integration==DOMAIN for tool in self.instance.tools))
 
     async def test_other_agent_and_assistant_rejected_before_io(self):
@@ -183,10 +186,12 @@ class ConciergeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(vol.Invalid):await self.invoke("get_entrance_context",{"entity_id":"person.owner"})
         self.assertFalse(self.calls)
 
-    async def test_registration_cleanup_has_no_entities_or_services(self):
+    async def test_registration_cleanup_has_only_admin_finalization_no_entities(self):
         unload=[];entry=SimpleNamespace(data=self.entry.data,async_on_unload=unload.append)
         await async_setup_entry(self.hass,entry)
         self.assertIn(DOMAIN,[api.id for api in llm.async_get_apis(self.hass)])
-        self.assertEqual(len(unload),1);unload[0]()
+        self.assertEqual(set(self.hass.services.async_services()[DOMAIN]),{"finalize_turn"})
+        self.assertEqual(len(unload),2)
+        for callback in unload:callback()
         self.assertNotIn(DOMAIN,[api.id for api in llm.async_get_apis(self.hass)])
         self.assertNotIn(DOMAIN,self.hass.services.async_services())

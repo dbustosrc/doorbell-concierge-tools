@@ -142,3 +142,39 @@ def entrance_context(hass, entities, now):
         "last_updated_or_last_reported_is_not_detection_time": True,
         "private_information_authorized": False}
     return result
+
+
+def initial_recognition(context):
+    """A trusted observation, never a renewed timestamp or permission grant."""
+    face = context.get("face_evidence", {})
+    if not face.get("unique_current_visual_match"):
+        return None
+    return {"recognized_name": face["name_for_greeting"],
+        "observed_at_utc": face.get("observed_at_utc"),
+        "detection_id": face.get("detection_id"), "confidence": face.get("confidence"),
+        "verification_scope": "visitor_recognition_only", "private_information_authorized": False}
+
+
+def recognition_continuity(context, segment):
+    proof = (segment or {}).get("initial_recognition") or {}
+    face = context.get("face_evidence", {})
+    spatial = context.get("spatial_target", {})
+    visit = context.get("visit_sensor", {})
+    names = visit.get("known_names", [])
+    zones = spatial.get("zones", [])
+    name = proof.get("recognized_name")
+    supported = bool(name and proof.get("detection_id")
+        and proof["detection_id"] == spatial.get("event_id")
+        and spatial.get("fresh") and spatial.get("active") is True
+        and spatial.get("label") == "person" and isinstance(zones, list) and "garage" in zones
+        and context.get("person_count", {}).get("state") in ("1", "1.0")
+        and context.get("zone_presence", {}).get("state") == "on"
+        and context.get("detection_health", {}).get("state") in ("online", "ok", "healthy", "on")
+        and visit.get("fresh") and visit.get("person_count") == 1
+        and visit.get("group_status") == "all_known" and not visit.get("identity_revised")
+        and len(names) == 1 and normalized_name(names[0]) == normalized_name(name)
+        and (not face.get("name_for_greeting")
+            or normalized_name(face["name_for_greeting"]) == normalized_name(name)))
+    return {"initial_recognition": proof or None,
+        "current_visual_match": bool(face.get("unique_current_visual_match")),
+        "tracking_continuity_supported": supported, "private_information_authorized": False}
