@@ -4,6 +4,7 @@ from homeassistant.components.conversation.chat_log import current_chat_log
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN
+from .message_format import transcript_turn
 
 VISITOR_TOOL = DOMAIN + "__begin_visitor"
 
@@ -97,5 +98,5 @@ def segment_transcript(log, segment, agent=None):
         text = getattr(message, "content", None)
         if (ordinal >= segment["first_user_turn"] and role in ("user", "assistant")
                 and isinstance(text, str) and text.strip()):
-            lines.append(("Visitante" if role == "user" else "Portero") + ": " + text)
-    return "\n".join(lines)
+            lines.append(transcript_turn(role, text))
+    return "\n\n".join(lines)

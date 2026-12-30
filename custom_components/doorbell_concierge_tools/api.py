@@ -14,11 +14,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
+from homeassistant.util import dt as dt_util
 
 from .const import CONF_AGENT, CONF_TODO, CONF_PROFILES, CONF_VISION, CONTEXT_ENTITIES, DOMAIN, NAME
 from .evidence import entrance_context, normalized_name, observation, read_state
 from .evidence import initial_recognition, recognition_continuity
 from .lifecycle import ConversationLifecycle
+from .message_format import message_header
 from .visitors import active_visitor, speaker_context, select_visitor, segment_transcript, user_turns
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,6 +35,8 @@ Espera resultados antes de hacer llamadas dependientes, especialmente antes de s
 save_message guarda el recado y copia automaticamente la transcripcion nativa del segmento;
 no envies la transcripcion. El resumen conserva los datos utiles del encargo y sus correcciones,
 sin limite de caracteres, sin repetir la prueba, tus restricciones ni otros visitantes.
+Envia subject como asunto breve en texto normal, separado del resumen. summary admite
+Markdown simple: parrafos, listas y negritas, sin HTML, imagenes ni cercas de codigo.
 Confirma guardado solo con saved=true. message_status comprueba persistencia sin leer contenido.
 corroborate_identity consulta rostro, Presence Engine, telefono/person y Bermuda solo del
 interlocutor actual, nunca de un listado de residentes. No confundas BLE anonimo con telefono.
@@ -128,12 +132,13 @@ class SaveMessage(_ConciergeTool):
     title = "Save current visitor message"
     description = (
         "Guardar o corregir SOLO el recado del interlocutor seleccionado con begin_visitor. Incluye el resumen completo, "
-        "remitente y urgencia. La transcripcion se obtiene automaticamente del historial "
+        "asunto breve (subject), remitente y urgencia. summary admite Markdown simple. La transcripcion se obtiene automaticamente del historial "
         "nativo. Devuelve saved=true solo despues de verificar la persistencia."
     )
     parameters = vol.Schema({
         vol.Required("summary", description="Resumen completo y fiel en espanol"): vol.All(str, vol.Length(min=1)),
         vol.Required("sender", description="Nombre reconocido o declarado, o Visitante"): vol.All(str, vol.Length(min=1)),
+        vol.Optional("subject", default="Recado", description="Asunto breve en texto normal, sin copiar todo el resumen"): vol.All(str, vol.Length(min=1)),
         vol.Optional("urgent", default=False): bool,
     })
     annotations = llm.ToolAnnotations(destructive=False, open_world=False)
@@ -152,16 +157,15 @@ class SaveMessage(_ConciergeTool):
                 "instruction": "Sender changed. Select the correct visitor segment before saving; do not overwrite a prior person's item."})
         marker = "[concierge_visitor_segment=" + segment["visitor_segment_id"] + "]"
         transcript = segment_transcript(log, segment, self.api.agent)
-        if not args["summary"].strip() or not args["sender"].strip():
-            raise HomeAssistantError("Summary and sender must not be blank")
-        title = ("[Urgente] " if args["urgent"] else "") + args["sender"] + " — " + args["summary"]
-        description = (
-            "[concierge_conversation_id=" + log.conversation_id + "]\n" + marker
-            + "\nRemitente: " + args["sender"]
-            + "\nUrgente: " + ("Si" if args["urgent"] else "No")
-            + "\nActualizado UTC: " + datetime.now(timezone.utc).isoformat()
-            + "\n\nResumen:\n" + args["summary"] + "\n\nTranscripcion:\n" + transcript
-        )
+        if not all(args[key].strip() for key in ["summary", "sender", "subject"]):
+            raise HomeAssistantError("Summary, sender and subject must not be blank")
+        title = (("[Urgente] " if args["urgent"] else "") + " ".join(args["sender"].split())
+            + " — " + " ".join(args["subject"].split()))
+        recognition = segment.get("initial_recognition") or {}
+        recognized = (recognition.get("verification_scope") == "visitor_recognition_only"
+            and normalized_name(recognition.get("recognized_name", "")) == selected_name)
+        identity = ("Reconocimiento facial al inicio de la visita" if recognized
+            else "Nombre declarado; identidad no confirmada")
         async with self.api.lock:
             try:
                 existing = self.api.matching(await self.api.items(llm_context), marker)
@@ -169,6 +173,12 @@ class SaveMessage(_ConciergeTool):
                     raise HomeAssistantError("The current message has no UID")
                 if existing is not None and existing.get("status") == "completed":
                     raise HomeAssistantError("The owner completed this message; automatic changes are refused")
+                description = message_header(
+                    conversation_id=log.conversation_id, segment_id=segment["visitor_segment_id"],
+                    sender=args["sender"], summary=args["summary"], urgent=args["urgent"],
+                    identity=identity, timestamp=dt_util.now(), time_zone=hass.config.time_zone,
+                    updated=existing is not None,
+                ) + transcript
                 service = "update_item" if existing is not None else "add_item"
                 data = {"entity_id": self.api.todo, "description": description}
                 if existing is not None:

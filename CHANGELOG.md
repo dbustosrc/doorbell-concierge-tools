@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Save readable Markdown descriptions with separated metadata, summaries and verbatim speaker turns. Keep technical correlation markers hidden in comments and show dates in the configured Home Assistant time zone.
+- Accept an optional plain-text subject for readable task titles instead of duplicating the full summary. Older callers remain compatible and no editorial length limits are added.
+- Keep turn finalization compatible with the new document format, preserving visitor boundaries, verified writes and owner edits. Existing historical messages are not migrated.
+
 ## 0.5.0
 
 - Add explicit conversation-end requests scoped to the current native visitor turn, independent of reply punctuation and without controlling audio.

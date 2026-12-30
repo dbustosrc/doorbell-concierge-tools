@@ -113,7 +113,7 @@ class ConciergeTests(unittest.IsolatedAsyncioTestCase):
         before=dict(self.items[0]);result=await self.save(text)
         self.assertTrue(result.data["saved"])
         saved=self.items[1]
-        self.assertIn(text,saved["summary"]);self.assertIn(text,saved["description"])
+        self.assertEqual(saved["summary"],"Elena — Recado");self.assertIn(text,saved["description"])
         self.assertIn(last_user_text,saved["description"])
         self.assertNotIn("PRIVATE SYSTEM PROMPT",saved["description"])
         self.assertEqual(self.items[0],before)
@@ -126,7 +126,7 @@ class ConciergeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first.data["uid"],second.data["uid"])
         self.assertTrue(second.data["updated"])
         self.assertEqual(len(self.items),2)
-        self.assertIn("Corrige: miércoles a las once.",self.items[1]["description"])
+        self.assertIn("Corrige: miércoles a las once\\.",self.items[1]["description"])
 
     async def test_concurrent_calls_do_not_duplicate(self):
         await asyncio.gather(self.save(),self.save())

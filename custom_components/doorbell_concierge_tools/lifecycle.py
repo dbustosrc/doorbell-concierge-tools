@@ -7,6 +7,7 @@ import weakref
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN
+from .message_format import TRANSCRIPT_HEADING
 from .visitors import active_visitor, native_results, segment_transcript, user_turns, visitor_segments
 
 
@@ -107,7 +108,7 @@ class ConversationLifecycle:
                     result["owner_modified"] += 1
                     continue
                 header = item["description"][:receipt.prefix_length]
-                if not header.endswith("\n\nTranscripcion:\n"):
+                if not header.endswith(TRANSCRIPT_HEADING):
                     raise HomeAssistantError("The verified message has no native transcript section")
                 description = header + transcript
                 await self.api.hass.services.async_call("todo", "update_item", {
