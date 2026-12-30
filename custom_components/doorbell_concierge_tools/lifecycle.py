@@ -7,7 +7,7 @@ import weakref
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN
-from .message_format import TRANSCRIPT_HEADING
+from .message_format import transcript_heading
 from .visitors import active_visitor, native_results, segment_transcript, user_turns, visitor_segments
 
 
@@ -23,6 +23,7 @@ class SavedReceipt:
     transcript_digest: str
     through_user_turn: int
     prefix_length: int
+    language: str
 
 
 class ConversationLifecycle:
@@ -46,11 +47,11 @@ class ConversationLifecycle:
         self._logs[cid] = weakref.ref(log, released)
         self._receipts[cid] = {}
 
-    def saved(self, log, segment, item, transcript):
+    def saved(self, log, segment, item, transcript, language="es"):
         self.remember(log)
         self._receipts[log.conversation_id][segment["visitor_segment_id"]] = SavedReceipt(
             item["uid"], digest(item["description"]), digest(item["summary"]),
-            digest(transcript), len(user_turns(log)), len(item["description"])-len(transcript))
+            digest(transcript), len(user_turns(log)), len(item["description"])-len(transcript), language)
 
     def saved_through(self, log, segment_id):
         receipt = self._receipts.get(log.conversation_id, {}).get(segment_id)
@@ -87,7 +88,7 @@ class ConversationLifecycle:
             receipt = receipts.get(segment["visitor_segment_id"])
             if receipt is None:
                 continue  # A transcript sync never creates an unsolicited message.
-            transcript = segment_transcript(log, segment, self.api.agent)
+            transcript = segment_transcript(log, segment, self.api.agent, receipt.language)
             if digest(transcript) != receipt.transcript_digest:
                 pending.append((segment, receipt, transcript))
         if not pending:
@@ -108,7 +109,7 @@ class ConversationLifecycle:
                     result["owner_modified"] += 1
                     continue
                 header = item["description"][:receipt.prefix_length]
-                if not header.endswith(TRANSCRIPT_HEADING):
+                if not header.endswith(transcript_heading(receipt.language)):
                     raise HomeAssistantError("The verified message has no native transcript section")
                 description = header + transcript
                 await self.api.hass.services.async_call("todo", "update_item", {

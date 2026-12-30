@@ -25,14 +25,14 @@ class EvidenceTests(unittest.IsolatedAsyncioTestCase):
             access_activity="event.access", entrance_camera="camera.entry", person_image="image.person")
         self.api.profiles = [{"aliases":["Elena", "Elena Prueba"], "presence_record":"sensor.record",
             "person":"person.elena", "phone_tracker":"device_tracker.phone", "bermuda_area":"sensor.area",
-            "bermuda_last_seen":"sensor.last_seen", "entrance_area":"garage"}]
+            "bermuda_last_seen":"sensor.last_seen", "entrance_area":"test_zone"}]
 
     def valid_face(self):
         self.hass.states.async_set("sensor.face", "Elena", {"detected_at":self.now.isoformat(),
             "detection_id":"event-1", "confidence":96, "recognition_threshold":0.9,
             "access_token":"SECRET", "entity_picture":"SECRET_URL"})
         self.hass.states.async_set("sensor.spatial", "person", {"active":True,"event_id":"event-1",
-            "label":"person","zones":["garage"],"last_seen":self.now.isoformat()})
+            "label":"person","zones":["test_zone"],"last_seen":self.now.isoformat()})
         self.hass.states.async_set("binary_sensor.outdoor", "on")
         self.hass.states.async_set("sensor.count", "1")
         self.hass.states.async_set("sensor.health", "online")
@@ -47,7 +47,7 @@ class EvidenceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stale_wrong_event_group_low_score_and_unhealthy_do_not_name(self):
         changes=[("sensor.face","Elena",{"detected_at":(self.now-timedelta(days=2)).isoformat(),"detection_id":"event-1","confidence":96,"recognition_threshold":0.9}),
-            ("sensor.spatial","person",{"active":True,"event_id":"wrong","label":"person","zones":["garage"],"last_seen":self.now.isoformat()}),
+            ("sensor.spatial","person",{"active":True,"event_id":"wrong","label":"person","zones":["test_zone"],"last_seen":self.now.isoformat()}),
             ("sensor.count","2",{}),("sensor.health","offline",{}),
             ("sensor.face","Elena",{"detected_at":self.now.isoformat(),"detection_id":"event-1","confidence":60,"recognition_threshold":0.9})]
         for entity, state, attrs in changes:
@@ -75,7 +75,7 @@ class EvidenceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(contact["position"],position)
             self.assertFalse(contact["grants_access"])
         next(m for m in reversed(self.log.content) if m.role=="user").content="Soy Elena"
-        self.hass.states.async_set("sensor.area","Garage")
+        self.hass.states.async_set("sensor.area","Test Zone")
         self.hass.states.async_set("sensor.last_seen","Office")
         evidence=(await self.invoke("corroborate_identity",{"declared_name":"Elena"})).data["signals"]["bermuda_area"]
         self.assertTrue(evidence["observation_time_unknown"])
@@ -194,7 +194,7 @@ class EvidenceTests(unittest.IsolatedAsyncioTestCase):
         self.log.content[-1].content="Soy Elena"
         self.hass.states.async_set("sensor.record","home",{"is_home":True,
             "last_confirmed_at":self.now.isoformat(),"is_virtual_hold":False})
-        self.hass.states.async_set("sensor.area","Garage")
+        self.hass.states.async_set("sensor.area","Test Zone")
         self.hass.states.async_set("sensor.last_seen",self.now.isoformat())
         result=(await self.invoke("corroborate_identity",{"declared_name":"Elena"})).data
         self.assertEqual(result["identity_status"],"corroborated")
@@ -208,7 +208,7 @@ class EvidenceTests(unittest.IsolatedAsyncioTestCase):
         await self.invoke("begin_visitor",{"first_user_turn":1,"name":"Elena"})
         late=self.now+timedelta(minutes=5)
         self.hass.states.async_set("sensor.spatial","person",{"active":True,"event_id":"event-1",
-            "label":"person","zones":["garage"],"last_seen":late.isoformat()})
+            "label":"person","zones":["test_zone"],"last_seen":late.isoformat()})
         self.hass.states.async_set("sensor.entrance","attending",{
             "expires_at":late.timestamp()+60,"person_count":1,
             "group_status":"all_known","known_names":["Elena"]})
@@ -223,7 +223,7 @@ class EvidenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data['initial_recognition']['observed_at_utc'],self.now.isoformat())
         self.assertEqual(data['visual_evidence']['age_seconds'],300)
         self.hass.states.async_set("sensor.spatial","person",{"active":True,"event_id":"different",
-            "label":"person","zones":["garage"],"last_seen":late.isoformat()})
+            "label":"person","zones":["test_zone"],"last_seen":late.isoformat()})
         with patch("custom_components.doorbell_concierge_tools.api.datetime",wraps=datetime) as clock:
             clock.now.return_value=late
             changed=(await self.invoke("corroborate_identity",{"declared_name":"Elena"})).data

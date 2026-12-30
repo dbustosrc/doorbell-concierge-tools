@@ -27,7 +27,8 @@ class ConciergeTests(unittest.IsolatedAsyncioTestCase):
         loader.async_setup(self.hass)
         self.entry = SimpleNamespace(data={"conversation_agent":"conversation.concierge", "todo_entity":"todo.messages",
             "visit_sensor":"sensor.entrance", "zone_presence":"binary_sensor.outdoor",
-            "ble_presence":"binary_sensor.ble", "apollo_online":"binary_sensor.apollo"})
+            "ble_presence":"binary_sensor.ble", "apollo_online":"binary_sensor.apollo"},
+            options={"frigate_zone":"test_zone", "message_language":"es"})
         self.api = ConciergeAPI(self.hass, self.entry)
         self.context = llm.LLMContext(platform="llama_cpp", context=None, language="es",
             assistant="conversation", device_id=None, agent_id="conversation.concierge")

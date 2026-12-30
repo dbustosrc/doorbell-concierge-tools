@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- Add native configuration for tool and vision instructions, the Frigate entrance zone, evidence age, vision timeout and message language. Instructions remain editable locally without changing product code.
+- Migrate existing fixed behavior into explicit local options once, preserving sources, profiles, instructions and effective budgets. New installations require an explicit zone for facial evidence and no longer assume a Bermuda area.
+- Support English and Spanish message documents, retaining each saved transcript's language during finalization. Native conversation language can be used automatically.
+- Replace personal example data and geographic fixtures with synthetic values, and use account-based attribution. Previous Git history and release references are unchanged.
+
 ## 0.6.0
 
 - Save readable Markdown descriptions with separated metadata, summaries and verbatim speaker turns. Keep technical correlation markers hidden in comments and show dates in the configured Home Assistant time zone.

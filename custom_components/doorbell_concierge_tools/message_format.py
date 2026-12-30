@@ -3,7 +3,25 @@
 import html
 import re
 
-TRANSCRIPT_HEADING = "\n\n## Conversación\n\n"
+LABELS = {
+    "es": {"visitor": "Visitante", "assistant": "Portero", "sender": "Remitente",
+        "saved": "Guardado", "updated": "Actualizado", "urgency": "Urgencia",
+        "yes": "Sí", "no": "No", "identity": "Identidad", "summary": "Resumen",
+        "conversation": "Conversación", "recognized": "Reconocimiento facial al inicio de la visita",
+        "declared": "Nombre declarado; identidad no confirmada"},
+    "en": {"visitor": "Visitor", "assistant": "Concierge", "sender": "Sender",
+        "saved": "Saved", "updated": "Updated", "urgency": "Urgency",
+        "yes": "Yes", "no": "No", "identity": "Identity", "summary": "Summary",
+        "conversation": "Conversation", "recognized": "Facial recognition at the start of the visit",
+        "declared": "Declared name; identity not confirmed"},
+}
+
+
+def transcript_heading(language):
+    return "\n\n## " + LABELS[language]["conversation"] + "\n\n"
+
+
+TRANSCRIPT_HEADING = transcript_heading("es")
 
 
 def literal_markdown(text: str) -> str:
@@ -12,26 +30,27 @@ def literal_markdown(text: str) -> str:
     return re.sub(r"([\\`*_{}\[\]()#+.!|~\-])", r"\\\1", escaped)
 
 
-def transcript_turn(role: str, text: str) -> str:
+def transcript_turn(role: str, text: str, language="es") -> str:
     """Quote one native turn with explicit line breaks, without clipping it."""
-    label = "Visitante" if role == "user" else "Portero"
+    label = LABELS[language]["visitor" if role == "user" else "assistant"]
     lines = literal_markdown(text).split("\n")
     return "> **" + label + ":** " + "  \n> ".join(lines)
 
 
 def message_header(*, conversation_id, segment_id, sender, summary, urgent,
-                   identity, timestamp, time_zone, updated=False):
+                   timestamp, time_zone, recognized=False, updated=False, language="es"):
     """Keep machine markers intact but outside the human-readable document."""
-    date_label = "Actualizado" if updated else "Guardado"
+    labels = LABELS[language]
+    date_label = labels["updated" if updated else "saved"]
     return (
         "<!--\n[concierge_conversation_id=" + conversation_id + "]\n"
         "[concierge_visitor_segment=" + segment_id + "]\n"
         "[concierge_message_format=markdown-v1]\n-->\n\n"
-        "**Remitente:** " + literal_markdown(sender) + "  \n"
+        "**" + labels["sender"] + ":** " + literal_markdown(sender) + "  \n"
         "**" + date_label + ":** " + timestamp.strftime("%d/%m/%Y, %H:%M:%S")
         + " — " + literal_markdown(time_zone) + "  \n"
-        "**Urgencia:** " + ("Sí" if urgent else "No") + "  \n"
-        "**Identidad:** " + identity
-        + "\n\n## Resumen\n\n" + html.escape(summary, quote=False)
-        + TRANSCRIPT_HEADING
+        "**" + labels["urgency"] + ":** " + labels["yes" if urgent else "no"] + "  \n"
+        "**" + labels["identity"] + ":** " + labels["recognized" if recognized else "declared"]
+        + "\n\n## " + labels["summary"] + "\n\n" + html.escape(summary, quote=False)
+        + transcript_heading(language)
     )

@@ -18,8 +18,7 @@ class FormatTests(unittest.TestCase):
         stamp = datetime(2026, 12, 30, 11, 5, 7, tzinfo=ZoneInfo("Etc/UTC"))
         header = message_header(conversation_id="cid", segment_id="cid:1", sender="Example",
             summary="- **Encargo:** confirmar visita\n\nContexto útil.", urgent=False,
-            identity="Nombre declarado; identidad no confirmada", timestamp=stamp,
-            time_zone="Etc/UTC")
+            timestamp=stamp, time_zone="Etc/UTC")
         self.assertTrue(header.startswith("<!--\n"))
         self.assertIn("[concierge_visitor_segment=cid:1]\n", header)
         self.assertLess(header.index("-->"), header.index("**Remitente:**"))

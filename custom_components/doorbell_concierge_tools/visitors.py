@@ -82,7 +82,7 @@ def select_visitor(log, agent, first_user_turn, name, recognition=None):
         "private_information_authorized": False}
 
 
-def segment_transcript(log, segment, agent=None):
+def segment_transcript(log, segment, agent=None, language="es"):
     """Copy native text from the selected visitor's first turn to this call."""
     ordinal = 0
     lines = []
@@ -98,5 +98,5 @@ def segment_transcript(log, segment, agent=None):
         text = getattr(message, "content", None)
         if (ordinal >= segment["first_user_turn"] and role in ("user", "assistant")
                 and isinstance(text, str) and text.strip()):
-            lines.append(transcript_turn(role, text))
+            lines.append(transcript_turn(role, text, language))
     return "\n\n".join(lines)

@@ -5,7 +5,7 @@ import math
 import re
 import unicodedata
 
-from .const import EVIDENCE_MAX_AGE
+from .const import DEFAULT_EVIDENCE_MAX_AGE
 
 
 def normalized_name(value):
@@ -33,12 +33,12 @@ def timestamp(value):
     return None
 
 
-def observation(value, now):
+def observation(value, now, max_age=DEFAULT_EVIDENCE_MAX_AGE):
     when = timestamp(value)
     age = (now - when).total_seconds() if when else None
     return {"observed_at_utc": when.isoformat() if when else None,
         "age_seconds": round(age, 3) if age is not None else None,
-        "fresh": age is not None and 0 <= age <= EVIDENCE_MAX_AGE}
+        "fresh": age is not None and 0 <= age <= max_age}
 
 
 def probability(value):
@@ -58,8 +58,8 @@ def read_state(hass, entity_id):
     return state, info
 
 
-def entrance_context(hass, entities, now):
-    result = {"observed_at_utc": now.isoformat(), "evidence_max_age_seconds": EVIDENCE_MAX_AGE}
+def entrance_context(hass, entities, now, *, zone="", max_age=DEFAULT_EVIDENCE_MAX_AGE):
+    result = {"observed_at_utc": now.isoformat(), "evidence_max_age_seconds": max_age}
     states = {}
     for key, entity_id in entities.items():
         state, info = read_state(hass, entity_id)
@@ -78,7 +78,7 @@ def entrance_context(hass, entities, now):
         elif key == "face_evidence":
             # The name itself is only released below after event/presence checks.
             info["state"] = "available" if info["available"] else "unknown"
-            info.update(observation(attrs.get("detected_at") or attrs.get("last_seen"), now))
+            info.update(observation(attrs.get("detected_at") or attrs.get("last_seen"), now, max_age))
             for name in ["detection_id", "zones", "entered_zones", "current_zones",
                          "recognized_at", "recognition_source", "recognition_attempt"]:
                 if name in attrs:
@@ -89,10 +89,12 @@ def entrance_context(hass, entities, now):
             for name in ["active", "event_id", "camera", "label", "zones", "stationary", "confidence"]:
                 if name in attrs:
                     info[name] = attrs[name]
-            info.update(observation(attrs.get("last_seen"), now), source_group="frigate")
+            info.update(observation(attrs.get("last_seen"), now, max_age), source_group="frigate",
+                in_configured_zone=bool(zone and isinstance(attrs.get("zones"), list)
+                    and zone in attrs["zones"]))
         elif key == "access_activity":
             # Never expose the access roster, PINs or unconfirmed issuance events.
-            info.update(observation(attrs.get("occurred_at"), now),
+            info.update(observation(attrs.get("occurred_at"), now, max_age),
                 event_type=attrs.get("event_type"),
                 confirmed_access=attrs.get("event_type") in ("passkey_unlock_confirmed", "keypad_unlock"))
             if info["confirmed_access"] and info["fresh"]:
@@ -119,7 +121,7 @@ def entrance_context(hass, entities, now):
         and face["confidence"] >= face["recognition_threshold"])
     health = result.get("detection_health", {}).get("state")
     unique = bool(face.get("fresh") and spatial.get("fresh") and spatial.get("active") is True
-        and spatial.get("label") == "person" and isinstance(zones, list) and "garage" in zones
+        and spatial.get("label") == "person" and isinstance(zones, list) and spatial.get("in_configured_zone")
         and same_event and good_score and count in ("1", "1.0")
         and result.get("zone_presence", {}).get("state") == "on"
         and health in ("online", "ok", "healthy", "on"))
@@ -166,7 +168,7 @@ def recognition_continuity(context, segment):
     supported = bool(name and proof.get("detection_id")
         and proof["detection_id"] == spatial.get("event_id")
         and spatial.get("fresh") and spatial.get("active") is True
-        and spatial.get("label") == "person" and isinstance(zones, list) and "garage" in zones
+        and spatial.get("label") == "person" and isinstance(zones, list) and spatial.get("in_configured_zone")
         and context.get("person_count", {}).get("state") in ("1", "1.0")
         and context.get("zone_presence", {}).get("state") == "on"
         and context.get("detection_health", {}).get("state") in ("online", "ok", "healthy", "on")

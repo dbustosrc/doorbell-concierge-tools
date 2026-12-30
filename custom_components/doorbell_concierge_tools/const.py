@@ -26,6 +26,12 @@ CONTEXT_ENTITIES = {
 
 # Observation freshness, never a grant of authority. Stable binary states retain
 # their original timestamps; they are not falsely labelled recently detected.
-EVIDENCE_MAX_AGE = 120
+DEFAULT_EVIDENCE_MAX_AGE = 120
 CONF_PROFILES = "identity_profiles"
 CONF_VISION = "vision_task"
+CONF_TOOL_INSTRUCTIONS = "tool_instructions"
+CONF_VISION_INSTRUCTIONS = "vision_instructions"
+CONF_FRIGATE_ZONE = "frigate_zone"
+CONF_EVIDENCE_MAX_AGE = "evidence_max_age_seconds"
+CONF_VISION_TIMEOUT = "vision_timeout_seconds"
+CONF_MESSAGE_LANGUAGE = "message_language"

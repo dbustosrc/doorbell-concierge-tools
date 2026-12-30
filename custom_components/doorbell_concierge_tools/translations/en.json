@@ -1,4 +1,20 @@
 {
+  "options": {
+    "step": {"init": {
+      "title": "Concierge instructions and settings",
+      "description": "Store private instructions here, not in published code. Changes apply to new conversations.",
+      "data": {
+        "tool_instructions": "Tools instructions",
+        "vision_instructions": "Vision instructions",
+        "frigate_zone": "Frigate entrance zone",
+        "evidence_max_age_seconds": "Evidence maximum age (seconds)",
+        "vision_timeout_seconds": "Vision timeout (seconds)",
+        "message_language": "Message language"
+      }
+    }},
+    "error": {"invalid_settings": "Enter a zone for facial evidence and positive finite time budgets."}
+  },
+  "selector": {"message_language": {"options": {"auto": "Automatic", "es": "Spanish", "en": "English"}}},
   "services": {
     "finalize_turn": {
       "name": "Finalize native conversation turn",
@@ -13,6 +29,18 @@
   },
   "config": {
     "step": {
+      "settings": {
+        "title": "Concierge instructions and settings",
+        "description": "Choose your entrance zone and private instructions. New installations never assume an entrance zone.",
+        "data": {
+          "tool_instructions": "Tools instructions",
+          "vision_instructions": "Vision instructions",
+          "frigate_zone": "Frigate entrance zone",
+          "evidence_max_age_seconds": "Evidence maximum age (seconds)",
+          "vision_timeout_seconds": "Vision timeout (seconds)",
+          "message_language": "Message language"
+        }
+      },
       "user": {
         "title": "Doorbell Concierge Tools",
         "description": "Restrict this tool set to one conversation agent and one existing To-Do list. No entity exposure, scripts or helpers are created.",
@@ -27,8 +55,8 @@
           "radar_moving": "Auxiliary moving radar target",
           "radar_still": "Auxiliary stationary radar target",
           "face_evidence": "Enriched Frigate face evidence",
-          "spatial_target": "Garage spatial tracked target",
-          "person_count": "Garage person count (including stationary)",
+          "spatial_target": "Entrance spatial tracked target",
+          "person_count": "Entrance person count (including stationary)",
           "detection_health": "Frigate detection health",
           "radar_distance": "Radar distance with valid target",
           "visitor_button": "Doorbell visitor button",
@@ -54,8 +82,8 @@
           "radar_moving": "Auxiliary moving radar target",
           "radar_still": "Auxiliary stationary radar target",
           "face_evidence": "Enriched Frigate face evidence",
-          "spatial_target": "Garage spatial tracked target",
-          "person_count": "Garage person count (including stationary)",
+          "spatial_target": "Entrance spatial tracked target",
+          "person_count": "Entrance person count (including stationary)",
           "detection_health": "Frigate detection health",
           "radar_distance": "Radar distance with valid target",
           "visitor_button": "Doorbell visitor button",
@@ -69,6 +97,7 @@
       }
     },
     "error": {
+      "invalid_settings": "Enter a zone for facial evidence and positive finite time budgets.",
       "entity_unavailable": "Choose existing entities for all configured sources.",
       "unsupported_list": "This list must support creating, updating and describing items.",
       "invalid_profiles": "Use a list of profiles with unique aliases and existing sensor, person or device_tracker sources."

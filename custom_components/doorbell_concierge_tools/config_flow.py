@@ -5,10 +5,56 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig, ObjectSelector
+from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    EntitySelector, EntitySelectorConfig, ObjectSelector, TextSelector, TextSelectorConfig,
+    NumberSelector, NumberSelectorConfig, SelectSelector, SelectSelectorConfig,
+)
 
 from .const import CONF_AGENT, CONF_TODO, CONF_PROFILES, CONF_VISION, CONTEXT_ENTITIES, DOMAIN, NAME
 from .evidence import normalized_name
+from .settings import DEFAULT_OPTIONS, OPTIONS_SCHEMA
+from .const import (
+    CONF_TOOL_INSTRUCTIONS, CONF_VISION_INSTRUCTIONS, CONF_FRIGATE_ZONE,
+    CONF_EVIDENCE_MAX_AGE, CONF_VISION_TIMEOUT, CONF_MESSAGE_LANGUAGE,
+)
+
+
+def options_form():
+    return vol.Schema({
+        vol.Required(CONF_TOOL_INSTRUCTIONS): TextSelector(TextSelectorConfig(multiline=True)),
+        vol.Required(CONF_VISION_INSTRUCTIONS): TextSelector(TextSelectorConfig(multiline=True)),
+        vol.Required(CONF_FRIGATE_ZONE): TextSelector(),
+        **{vol.Required(key): NumberSelector(NumberSelectorConfig(
+            min=0, step="any", mode="box", unit_of_measurement="s"))
+            for key in [CONF_EVIDENCE_MAX_AGE, CONF_VISION_TIMEOUT]},
+        vol.Required(CONF_MESSAGE_LANGUAGE): SelectSelector(SelectSelectorConfig(
+            options=["auto", "es", "en"], translation_key="message_language")),
+    })
+
+
+def validate_options(data, sources):
+    options = OPTIONS_SCHEMA(data)
+    if sources.get("face_evidence") and not options[CONF_FRIGATE_ZONE]:
+        raise vol.Invalid("A Frigate zone is required for facial evidence")
+    return options
+
+
+class ConciergeOptionsFlow(config_entries.OptionsFlowWithReload):
+    """Edit private instructions without editing or publishing Python code."""
+
+    async def async_step_init(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            try:
+                options = validate_options(user_input, self.config_entry.data)
+            except vol.Invalid:
+                errors["base"] = "invalid_settings"
+            else:
+                return self.async_create_entry(data=options)
+        return self.async_show_form(step_id="init", errors=errors,
+            data_schema=self.add_suggested_values_to_schema(options_form(),
+                user_input if user_input is not None else {**DEFAULT_OPTIONS, **self.config_entry.options}))
 
 
 def validate_profiles(hass, profiles):
@@ -39,6 +85,12 @@ class ConciergeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """A single tool set with one fixed destination and one authorized agent."""
 
     VERSION = 1
+    MINOR_VERSION = 2
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return ConciergeOptionsFlow()
 
     def _schema(self, defaults):
         schema = {
@@ -78,11 +130,25 @@ class ConciergeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             errors = self._validate(user_input)
             if not errors:
-                await self.async_set_unique_id(DOMAIN)
-                self._abort_if_unique_id_configured()
-                return self.async_create_entry(title=NAME, data=user_input)
+                self._data = user_input
+                return await self.async_step_settings()
         return self.async_show_form(
             step_id="user",
             data_schema=self._schema(user_input or {}),
             errors=errors,
         )
+
+    async def async_step_settings(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            try:
+                options = validate_options(user_input, self._data)
+            except vol.Invalid:
+                errors["base"] = "invalid_settings"
+            else:
+                await self.async_set_unique_id(DOMAIN)
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(title=NAME, data=self._data, options=options)
+        return self.async_show_form(step_id="settings", errors=errors,
+            data_schema=self.add_suggested_values_to_schema(options_form(),
+                DEFAULT_OPTIONS if user_input is None else user_input))
