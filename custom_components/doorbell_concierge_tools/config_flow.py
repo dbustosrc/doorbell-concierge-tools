@@ -119,6 +119,11 @@ class ConciergeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         errors = self._validate(user_input) if user_input is not None else {}
         if user_input is not None and not errors:
+            try:
+                validate_options(dict(entry.options), user_input)
+            except vol.Invalid:
+                errors["base"] = "invalid_settings"
+        if user_input is not None and not errors:
             return self.async_update_reload_and_abort(entry, data=user_input)
         return self.async_show_form(step_id="reconfigure", data_schema=self._schema(entry.data), errors=errors)
 

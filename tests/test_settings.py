@@ -11,7 +11,7 @@ import voluptuous as vol
 
 from custom_components.doorbell_concierge_tools import async_migrate_entry
 from custom_components.doorbell_concierge_tools.api import ConciergeAPI
-from custom_components.doorbell_concierge_tools.config_flow import ConciergeOptionsFlow, validate_options
+from custom_components.doorbell_concierge_tools.config_flow import ConciergeConfigFlow, ConciergeOptionsFlow, validate_options
 from custom_components.doorbell_concierge_tools.settings import (
     DEFAULT_OPTIONS, DEFAULT_TOOL_INSTRUCTIONS, DEFAULT_VISION_INSTRUCTIONS, OPTIONS_SCHEMA,
 )
@@ -67,6 +67,15 @@ class SettingsBehaviorTests(unittest.IsolatedAsyncioTestCase):
                 "vision_timeout_seconds": 90, "message_language": "en"}
             result = await flow.async_step_init(values)
         self.assertEqual(result["data"], values)
+
+    async def test_reconfigure_cannot_add_facial_evidence_without_configuring_zone(self):
+        flow = ConciergeConfigFlow()
+        flow.hass = self.hass
+        entry = SimpleNamespace(data=self.entry.data, options={})
+        with patch.object(flow, "_get_reconfigure_entry", return_value=entry), \
+                patch.object(flow, "_validate", return_value={}):
+            result = await flow.async_step_reconfigure({**self.entry.data, "face_evidence": "sensor.face"})
+        self.assertEqual(result["errors"], {"base": "invalid_settings"})
 
     async def test_custom_tool_prompt_is_sent_without_weakening_authorization(self):
         self.entry.options["tool_instructions"] = "User configured instructions " * 300
